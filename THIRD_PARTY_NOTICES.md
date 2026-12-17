@@ -1,6 +1,6 @@
 # Third-party notices
 
-No license has been selected for the StormBridge project itself. The following third-party components retain their own licenses and notices.
+StormBridge is licensed under the [MIT License](LICENSE). The following third-party components retain their own licenses and notices.
 
 | Component | License | Source |
 | --- | --- | --- |

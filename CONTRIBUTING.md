@@ -12,4 +12,4 @@ Hardware compatibility is deliberately narrow. Open an issue with reproducible r
 - Keep local SDK paths, phone identifiers, logs, signing material, and game files out of commits.
 - Report polling and latency results as measurements with a method, rather than hardware marketing claims.
 
-No project license has been selected yet. Please discuss substantial contributions with the maintainer first.
+StormBridge is licensed under the [MIT License](LICENSE). Contributions are accepted under the same license.
