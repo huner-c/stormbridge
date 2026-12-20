@@ -2,7 +2,7 @@
 
 **Use a USB XInput game controller or receiver as a native Android gamepad via Shizuku (no root).**
 
-[Download v0.3.1 APK](https://github.com/huner-c/stormbridge/releases/download/v0.3.1/StormBridge-v0.3.1-debug.apk) · [Windows launcher ZIP](https://github.com/huner-c/stormbridge/releases/download/v0.3.1/StormBridge-Windows-v0.3.1.zip) · [Setup guide](#setup) · [Troubleshooting](docs/TROUBLESHOOTING.md)
+[Download v0.3.2 APK](https://github.com/huner-c/stormbridge/releases/download/v0.3.2/StormBridge-v0.3.2-debug.apk) · [Windows launcher ZIP](https://github.com/huner-c/stormbridge/releases/download/v0.3.2/StormBridge-Windows-v0.3.2.zip) · [Setup guide](#setup) · [Troubleshooting](docs/TROUBLESHOOTING.md)
 
 [![Android build](https://github.com/huner-c/stormbridge/actions/workflows/android.yml/badge.svg)](https://github.com/huner-c/stormbridge/actions/workflows/android.yml)
 
@@ -25,18 +25,18 @@ Community report: verified on ASUS ROG Phone 6 (Android 14) with Mojhon Storm by
 
 ## Download
 
-Get the **experimental, debug-signed APK** and SHA-256 checksums from the [v0.3.1 release](https://github.com/huner-c/stormbridge/releases/tag/v0.3.1).
+Get the **experimental, debug-signed APK** and SHA-256 checksums from the [v0.3.2 release](https://github.com/huner-c/stormbridge/releases/tag/v0.3.2).
 
 ### What's in the release?
 
 | File | Purpose | Required? |
 | --- | --- | --- |
-| `StormBridge-v0.3.1-debug.apk` | Android app installed on your phone. | **Yes** |
-| `StormBridge-Windows-v0.3.1.zip` | Startup helper scripts (`Start-StormBridge.cmd` + `scripts/Start-StormBridge.ps1`, not an `.exe` driver) that automate starting Shizuku over Wi-Fi ADB. Requires Android SDK Platform Tools (`adb.exe`) and is not used during gameplay. | **Optional** (only for **Android 10 and earlier**) |
+| `StormBridge-v0.3.2-debug.apk` | Android app installed on your phone. | **Yes** |
+| `StormBridge-Windows-v0.3.2.zip` | Startup helper scripts (`Start-StormBridge.cmd` + `scripts/Start-StormBridge.ps1`, not an `.exe` driver) that automate starting Shizuku over Wi-Fi ADB. Requires Android SDK Platform Tools (`adb.exe`) and is not used during gameplay. | **Optional** (only for **Android 10 and earlier**) |
 
 You also need the official [Shizuku app](https://shizuku.rikka.app/download/) on your phone. [Android SDK Platform Tools](https://developer.android.com/tools/releases/platform-tools) (`adb`) is only needed if you use **Option B (Android 10 and earlier)** or manual ADB commands.
 
-**Upgrading from an older release?** Stop the bridge before installing the new APK. Reopen StormBridge and check both connection indicators. Previous releases ([v0.3.0](https://github.com/huner-c/stormbridge/releases/tag/v0.3.0), [v0.2.0](https://github.com/huner-c/stormbridge/releases/tag/v0.2.0), and [v0.1.0](https://github.com/huner-c/stormbridge/releases/tag/v0.1.0)) remain available; Android may require uninstalling a newer build before downgrading.
+**Upgrading from an older release?** Stop the bridge before installing the new APK. Reopen StormBridge and check both connection indicators. Previous releases ([v0.3.1](https://github.com/huner-c/stormbridge/releases/tag/v0.3.1), [v0.3.0](https://github.com/huner-c/stormbridge/releases/tag/v0.3.0), [v0.2.0](https://github.com/huner-c/stormbridge/releases/tag/v0.2.0), and [v0.1.0](https://github.com/huner-c/stormbridge/releases/tag/v0.1.0)) remain available; Android may require uninstalling a newer build before downgrading.
 
 Local and CI debug builds can use different signing keys. Android may require uninstalling a previous build before installing one signed with another key; grant Shizuku and USB permissions again afterward.
 
@@ -67,7 +67,7 @@ Why are there two setup paths? Shizuku requires ADB (or root) to start its privi
 
 ### Option A: Android 11 and later (No PC required)
 
-1. Install the official [Shizuku app](https://shizuku.rikka.app/download/) and `StormBridge-v0.3.1-debug.apk` on your phone.
+1. Install the official [Shizuku app](https://shizuku.rikka.app/download/) and `StormBridge-v0.3.2-debug.apk` on your phone.
 2. Enable **Developer options** and **Wireless debugging** on your phone.
 3. Open **Shizuku**, follow **Start via Wireless debugging** → **Pairing**, enter the 6-digit pairing code from Developer options, and tap **Start** (see the [Shizuku setup guide](https://shizuku.rikka.app/guide/setup/) if needed).
 4. Connect your USB OTG receiver/controller to the phone, switch the controller to **XInput mode** (on the tested Mojhon Storm, hold **B + HOME for 2 seconds** until the green LED lights up), and continue to [Finish setup in StormBridge](#finish-setup-in-stormbridge).
@@ -84,7 +84,7 @@ Why are there two setup paths? Shizuku requires ADB (or root) to start its privi
 
 #### 2. Use the optional Windows launcher
 
-Extract `StormBridge-Windows-v0.3.1.zip`, keep the `scripts` folder next to **`Start-StormBridge.cmd`**, then double-click the CMD file. It finds `adb.exe` on `PATH` or in the standard Android SDK location (the ZIP does not include ADB).
+Extract `StormBridge-Windows-v0.3.2.zip`, keep the `scripts` folder next to **`Start-StormBridge.cmd`**, then double-click the CMD file. It finds `adb.exe` on `PATH` or in the standard Android SDK location (the ZIP does not include ADB).
 
 With one authorized USB phone connected, the launcher detects its Wi-Fi address, enables ADB TCP port `5555`, then asks you to:
 

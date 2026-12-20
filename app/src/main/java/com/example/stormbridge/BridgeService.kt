@@ -39,7 +39,11 @@ class BridgeService : Service() {
     private val listenerCount = AtomicInteger()
     private val callbacks = object : RemoteCallbackList<IBridgeListener>() {
         override fun onCallbackDied(callback: IBridgeListener?) {
-            listenerCount.updateAndGet { current -> maxOf(0, current - 1) }
+            handler.post {
+                if (listenerCount.updateAndGet { current -> maxOf(0, current - 1) } == 0) {
+                    stopMonitorUpdates()
+                }
+            }
         }
     }
 
@@ -50,14 +54,16 @@ class BridgeService : Service() {
                 if (callbacks.register(listener)) {
                     listenerCount.incrementAndGet()
                     sendSnapshotTo(listener, snapshot())
+                    startMonitorUpdates()
                 }
             }
         }
 
         override fun removeListener(listener: IBridgeListener) {
             handler.post {
-                if (callbacks.unregister(listener)) {
-                    listenerCount.updateAndGet { current -> maxOf(0, current - 1) }
+                if (callbacks.unregister(listener) &&
+                    listenerCount.updateAndGet { current -> maxOf(0, current - 1) } == 0) {
+                    stopMonitorUpdates()
                 }
             }
         }
@@ -86,11 +92,29 @@ class BridgeService : Service() {
     private var closed = false
     private val packetCount = AtomicLong()
     private var remoteRatePrimed = false
+    private var monitorUpdatesScheduled = false
     private val monitorUpdates = object : Runnable {
         override fun run() {
+            monitorUpdatesScheduled = false
+            if (closed || listenerCount.get() <= 0) return
             publish()
-            if (!closed) handler.postDelayed(this, 100L)
+            if (!closed && listenerCount.get() > 0) {
+                monitorUpdatesScheduled = true
+                handler.postDelayed(this, 100L)
+            }
         }
+    }
+
+    private fun startMonitorUpdates() {
+        if (closed || monitorUpdatesScheduled || listenerCount.get() <= 0) return
+        monitorUpdatesScheduled = true
+        handler.postDelayed(monitorUpdates, 100L)
+    }
+
+    private fun stopMonitorUpdates() {
+        if (!monitorUpdatesScheduled) return
+        monitorUpdatesScheduled = false
+        handler.removeCallbacks(monitorUpdates)
     }
     private var lastRateTime = SystemClock.elapsedRealtime()
     private var lastRateCount = 0L
@@ -144,6 +168,10 @@ class BridgeService : Service() {
                     stopReader()
                     usbStatus = "USB controller removed (waiting for an XInput device)."
                     publish()
+                    if (XInputDeviceFilter.findTargetDevice(usbManager.deviceList.values) == null) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
                 }
             }
         }
@@ -162,7 +190,6 @@ class BridgeService : Service() {
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
         connectShizuku()
         connectUsb()
-        handler.post(monitorUpdates)
     }
 
     override fun onBind(intent: Intent): IBinder = controllerBinder
@@ -191,11 +218,7 @@ class BridgeService : Service() {
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Stop bridge", stop).build())
             .build())
-        if (intent?.action == ACTION_RESUSCITATE) {
-            if (!isShizukuReady) connectShizuku()
-            if (isShizukuReady) connectUsb()
-        }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     fun connectShizuku() {
@@ -349,6 +372,7 @@ class BridgeService : Service() {
         Shizuku.removeBinderDeadListener(binderDead)
         Shizuku.removeRequestPermissionResultListener(permissionResult)
         unregisterReceiver(usbReceiver)
+        stopMonitorUpdates()
         handler.removeCallbacksAndMessages(null)
         callbacks.kill()
         listenerCount.set(0)
@@ -359,7 +383,6 @@ class BridgeService : Service() {
     private fun UsbDevice.isTarget() = XInputDeviceFilter.isXInputDevice(this)
 
     companion object {
-        internal const val ACTION_RESUSCITATE = "com.example.stormbridge.RESUSCITATE"
         private const val ACTION_USB_PERMISSION = "com.example.stormbridge.USB_PERMISSION"
         private const val ACTION_STOP = "com.example.stormbridge.STOP"
         private const val SHIZUKU_PERMISSION_REQUEST_CODE = 1001

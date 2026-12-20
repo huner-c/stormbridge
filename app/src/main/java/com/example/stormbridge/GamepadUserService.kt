@@ -24,7 +24,6 @@ class GamepadUserService @Keep constructor(context: Context) : IGamepadService.S
     @Volatile
     private var watchedToken: IBinder? = null
     private var watchedRecipient: IBinder.DeathRecipient? = null
-    private val restartTimestampsMs = ArrayDeque<Long>()
     private var lastUsbReport: ByteArray? = null
     private val usb = PrivilegedUsbReader(context) { state ->
         val report = VirtualGamepadReport.encode(state)
@@ -148,7 +147,6 @@ class GamepadUserService @Keep constructor(context: Context) : IGamepadService.S
     }
 
     private fun onWatchedBridgeDied(deadToken: IBinder, componentName: String) {
-        val backoffMs: Long
         synchronized(bridgeWatchLock) {
             if (watchedToken !== deadToken) return
             watchedToken = null
@@ -157,41 +155,11 @@ class GamepadUserService @Keep constructor(context: Context) : IGamepadService.S
                 Log.i("StormVirtualGamepad", "Monitor service died; USB/HID forwarding continues in Shizuku")
                 return
             }
-            val now = SystemClock.elapsedRealtime()
-            while (restartTimestampsMs.isNotEmpty() &&
-                now - restartTimestampsMs.first() > RESTART_WINDOW_MS) {
-                restartTimestampsMs.removeFirst()
-            }
-            if (restartTimestampsMs.size >= MAX_RESTARTS_PER_WINDOW) {
-                Log.e("StormVirtualGamepad", "Bridge died repeatedly; pausing auto-resuscitation")
-                return
-            }
-            restartTimestampsMs.addLast(now)
-            backoffMs = 400L * restartTimestampsMs.size
         }
 
         // Never leave buttons or sticks pressed after an unexpected LMK kill.
         resetToNeutralSafely()
-
-        thread(name = "ResuscitateBridge", isDaemon = true) {
-            SystemClock.sleep(backoffMs)
-            synchronized(bridgeWatchLock) {
-                if (watchedToken != null) return@thread
-            }
-            try {
-                val process = ProcessBuilder(
-                    "/system/bin/am", "start-foreground-service",
-                    "--user", "0",
-                    "-a", BridgeService.ACTION_RESUSCITATE,
-                    "-n", componentName
-                ).redirectErrorStream(true).start()
-                val output = process.inputStream.bufferedReader().readText().trim()
-                val exit = process.waitFor()
-                Log.i("StormVirtualGamepad", "Resuscitated $componentName (exit=$exit): $output")
-            } catch (e: Exception) {
-                Log.e("StormVirtualGamepad", "Failed to resuscitate $componentName", e)
-            }
-        }
+        Log.i("StormVirtualGamepad", "Monitor service died while idle ($componentName); not restarting it")
     }
 
     @Synchronized
@@ -261,10 +229,5 @@ class GamepadUserService @Keep constructor(context: Context) : IGamepadService.S
         usb.stop()
         stopHid()
         exitProcess(0)
-    }
-
-    companion object {
-        private const val RESTART_WINDOW_MS = 20_000L
-        private const val MAX_RESTARTS_PER_WINDOW = 5
     }
 }
