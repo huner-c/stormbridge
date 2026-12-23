@@ -1,7 +1,5 @@
 package com.example.stormbridge
 
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.math.roundToInt
 
 /** USB HID layout matched to Android's built-in Xbox 360 key layout. */
@@ -28,7 +26,11 @@ object VirtualGamepadReport {
 
     fun neutral(): ByteArray = encode(GamepadState(0, 0f, 0f, 0f, 0f, 0f, 0f))
 
-    fun encode(state: GamepadState): ByteArray {
+    fun encode(state: GamepadState): ByteArray =
+        ByteArray(REPORT_SIZE).also { encodeInto(state, it) }
+
+    fun encodeInto(state: GamepadState, out: ByteArray) {
+        require(out.size >= REPORT_SIZE) { "Report buffer must be at least $REPORT_SIZE bytes" }
         var buttons = 0
         for (bit in buttonMasks.indices) {
             if (buttonMasks[bit] != 0 && state.buttons and buttonMasks[bit] != 0) {
@@ -53,17 +55,36 @@ object VirtualGamepadReport {
             y < 0 && x < 0 -> 7
             else -> 8 // HID null state: no direction pressed.
         }
-        return ByteBuffer.allocate(REPORT_SIZE).order(ByteOrder.LITTLE_ENDIAN).apply {
-            put(1.toByte())
-            putShort(buttons.toShort())
-            put(hat.toByte())
-            putShort(axis(state.lx))
-            putShort(axis(state.ly))
-            putShort(axis(state.rx))
-            putShort(axis(state.ry))
-            put(trigger(state.lt))
-            put(trigger(state.rt))
-        }.array()
+        val lx = axis(state.lx).toInt()
+        val ly = axis(state.ly).toInt()
+        val rx = axis(state.rx).toInt()
+        val ry = axis(state.ry).toInt()
+
+        out[0] = 1.toByte()
+        out[1] = (buttons and 0xFF).toByte()
+        out[2] = ((buttons ushr 8) and 0xFF).toByte()
+        out[3] = hat.toByte()
+        out[4] = (lx and 0xFF).toByte()
+        out[5] = ((lx ushr 8) and 0xFF).toByte()
+        out[6] = (ly and 0xFF).toByte()
+        out[7] = ((ly ushr 8) and 0xFF).toByte()
+        out[8] = (rx and 0xFF).toByte()
+        out[9] = ((rx ushr 8) and 0xFF).toByte()
+        out[10] = (ry and 0xFF).toByte()
+        out[11] = ((ry ushr 8) and 0xFF).toByte()
+        out[12] = trigger(state.lt)
+        out[13] = trigger(state.rt)
+    }
+
+    fun formatReportJson(report: ByteArray, out: StringBuilder) {
+        require(report.size >= REPORT_SIZE) { "Report buffer must be at least $REPORT_SIZE bytes" }
+        out.setLength(0)
+        out.append("{\"id\":1,\"command\":\"report\",\"report\":[")
+        for (i in 0 until REPORT_SIZE) {
+            if (i > 0) out.append(',')
+            out.append(report[i].toInt() and 0xFF)
+        }
+        out.append("]}\n")
     }
 
     private fun axis(value: Float): Short =

@@ -6,6 +6,7 @@ import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Process
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /** USB and HID must share the Shizuku process so LMK cannot sever their IPC link. */
@@ -29,7 +30,7 @@ class PrivilegedUsbReader(context: Context, private val output: (GamepadState) -
     @Volatile private var status = "USB reading stopped."
     private var deviceId = -1
     private val packets = AtomicLong()
-    private var generation = 0
+    private val generation = AtomicInteger(0)
 
     val isRunning: Boolean get() = reader?.isRunning == true
 
@@ -47,14 +48,12 @@ class PrivilegedUsbReader(context: Context, private val output: (GamepadState) -
                     Int::class.javaPrimitiveType).invoke(manager, device, Process.myUid())
             }
             check(manager.hasPermission(device)) { "USB permission was not granted to the Shizuku process." }
-            val currentGeneration = generation
+            val currentGeneration = generation.get()
             val candidate = XInputReader(manager, device) { state ->
-                synchronized(this) {
-                    if (currentGeneration == generation) {
-                        latest = state
-                        packets.incrementAndGet()
-                        output(state)
-                    }
+                if (currentGeneration == generation.get()) {
+                    latest = state
+                    packets.incrementAndGet()
+                    output(state)
                 }
             }
             check(candidate.start()) { "Could not open the receiver's XInput interface." }
@@ -71,7 +70,7 @@ class PrivilegedUsbReader(context: Context, private val output: (GamepadState) -
 
     @Synchronized
     fun stop() {
-        generation++
+        generation.incrementAndGet()
         reader?.stop()
         reader = null
         deviceId = -1

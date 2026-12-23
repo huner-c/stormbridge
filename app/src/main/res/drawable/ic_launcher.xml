@@ -7,7 +7,16 @@
     <path
         android:fillColor="#1E88E5"
         android:pathData="M12,2A10,10 0 1,0 22,12A10,10 0 0,0 12,2Z" />
+    <!-- Symmetric gamepad body: x = 4..20, y = 8.5..15.5, centered at (12, 12) -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M7,9H17A3,3 0 0,1 20,12V14A2,2 0 0,1 18,16C17.2,16 16.5,15.5 16.1,14.8L15.4,13.5H8.6L7.9,14.8C7.5,15.5 6.8,16 6,16A2,2 0 0,1 4,14V12A3,3 0 0,1 7,9M8,11V12H7V13H8V14H9V13H10V12H9V11H8M15,11.5A0.75,0.75 0 1,0 15.75,12.25A0.75,0.75 0 0,0 15,11.5M17,12.5A0.75,0.75 0 1,0 17.75,13.25A0.75,0.75 0 0,0 17,12.5Z" />
+        android:pathData="M7.5,8.5H16.5A3.5,3.5 0 0,1 20,12A3.5,3.5 0 0,1 16.5,15.5H7.5A3.5,3.5 0 0,1 4,12A3.5,3.5 0 0,1 7.5,8.5Z" />
+    <!-- Left D-pad centered at (8.0, 11.75), span 3.0, arm thickness 1.0 -->
+    <path
+        android:fillColor="#1E88E5"
+        android:pathData="M7.5,10.25H8.5V11.25H9.5V12.25H8.5V13.25H7.5V12.25H6.5V11.25H7.5Z" />
+    <!-- Right A/B/X/Y diamond centered at (16.0, 11.75), mirrored around x = 12.0 -->
+    <path
+        android:fillColor="#1E88E5"
+        android:pathData="M16.0,10.1A0.55,0.55 0 1,0 16.0,11.2A0.55,0.55 0 1,0 16.0,10.1Z M16.0,12.3A0.55,0.55 0 1,0 16.0,13.4A0.55,0.55 0 1,0 16.0,12.3Z M14.9,11.2A0.55,0.55 0 1,0 14.9,12.3A0.55,0.55 0 1,0 14.9,11.2Z M17.1,11.2A0.55,0.55 0 1,0 17.1,12.3A0.55,0.55 0 1,0 17.1,11.2Z" />
 </vector>

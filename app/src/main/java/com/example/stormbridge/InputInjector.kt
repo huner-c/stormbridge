@@ -6,6 +6,7 @@ import android.os.Binder
 import android.os.IBinder
 import android.util.Log
 import rikka.shizuku.Shizuku
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /** Sends state through a registered Android gamepad instead of anonymous injected events. */
@@ -14,9 +15,10 @@ class InputInjector {
     private val args = Shizuku.UserServiceArgs(
         ComponentName("com.example.stormbridge", GamepadUserService::class.java.name)
     ).tag("stormbridge_virtual_gamepad").processNameSuffix("virtual_gamepad")
-        .daemon(true).version(6)
+        .daemon(true).version(7)
 
     private val bridgeToken = Binder()
+    private val bindGeneration = AtomicInteger(0)
     @Volatile private var bridgeComponentName: String? = null
     @Volatile private var service: IGamepadService? = null
     @Volatile private var ready = false
@@ -27,6 +29,7 @@ class InputInjector {
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            val gen = bindGeneration.get()
             if (closed) return
             binding = false
             val remote = IGamepadService.Stub.asInterface(binder)
@@ -34,7 +37,7 @@ class InputInjector {
             thread(name = "StartVirtualGamepad") {
                 try {
                     val error = remote.start()
-                    if (closed || service !== remote) return@thread
+                    if (closed || gen != bindGeneration.get() || service !== remote) return@thread
                     lastReport = null
                     ready = error.isNullOrEmpty()
                     if (ready) {
@@ -48,7 +51,7 @@ class InputInjector {
                         "Could not create the virtual gamepad: $error"
                     })
                 } catch (e: Exception) {
-                    if (!closed && service === remote) {
+                    if (!closed && gen == bindGeneration.get() && service === remote) {
                         ready = false
                         statusListener?.invoke(false, "Could not start the virtual gamepad: ${e.message}")
                     }
@@ -117,9 +120,29 @@ class InputInjector {
 
     fun usbSnapshot(): String? = service?.usbSnapshot()
 
+    fun shutdownDaemon() {
+        bindGeneration.incrementAndGet()
+        ready = false
+        binding = false
+        lastReport = null
+        val remote = service
+        service = null
+        try {
+            remote?.unwatchBridge(bridgeToken)
+        } catch (_: Exception) {
+        }
+        try {
+            Shizuku.unbindUserService(args, connection, true)
+        } catch (e: Exception) {
+            Log.w("InputInjector", "Cannot stop gamepad daemon", e)
+        }
+    }
+
     fun close() {
         closed = true
+        bindGeneration.incrementAndGet()
         ready = false
+        binding = false
         statusListener = null
         try {
             service?.unwatchBridge(bridgeToken)

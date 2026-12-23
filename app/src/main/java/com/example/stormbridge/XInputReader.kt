@@ -1,11 +1,9 @@
 package com.example.stormbridge
 
 import android.hardware.usb.*
-import android.os.SystemClock
 import android.util.Log
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.concurrent.TimeoutException
 import kotlin.concurrent.thread
 
 data class GamepadState(
@@ -39,21 +37,74 @@ class XInputReader(
         var running = true
             private set
 
+        @Volatile
+        var pollerThread: Thread? = null
+
+        private var inputClosed = false
+        private var outputClosed = output == null
+        private var connectionClosed = false
+
         @Synchronized
-        fun close() {
+        fun requestStop() {
             if (!running) return
             running = false
-            input.cancel()
-            output?.cancel()
-            releaseInterfaces(connection, claimedInterfaces)
-            connection.close()
+            if (!inputClosed) {
+                try {
+                    input.cancel()
+                } catch (_: Exception) {
+                }
+            }
+            if (!outputClosed) {
+                try {
+                    output?.cancel()
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        @Synchronized
+        fun closeOutputIfOpen() {
+            if (outputClosed) return
+            outputClosed = true
+            try {
+                output?.close()
+            } catch (_: Exception) {
+            }
+        }
+
+        // Native UsbRequest.close() touches the connection handle, so close requests first.
+        @Synchronized
+        fun closeResources() {
+            running = false
+            if (!inputClosed) {
+                inputClosed = true
+                try {
+                    input.close()
+                } catch (_: Exception) {
+                }
+            }
+            if (!outputClosed) {
+                outputClosed = true
+                try {
+                    output?.close()
+                } catch (_: Exception) {
+                }
+            }
+            if (!connectionClosed) {
+                connectionClosed = true
+                releaseInterfaces(connection, claimedInterfaces)
+                connection.close()
+            }
         }
     }
 
     private companion object {
         fun releaseInterfaces(conn: UsbDeviceConnection, interfaces: List<UsbInterface>) {
             for (claimed in interfaces) {
-                conn.releaseInterface(claimed)
+                try {
+                    conn.releaseInterface(claimed)
+                } catch (_: Exception) {
+                }
             }
         }
     }
@@ -113,7 +164,7 @@ class XInputReader(
         session = active
         Log.i("XInputReader", "Opened interface ${intf.id}, IN=${inputEndpoint.address}, type=${inputEndpoint.type}")
 
-        thread(start = true, name = "XInputPoller") {
+        active.pollerThread = thread(start = true, name = "XInputPoller") {
             // Interrupt endpoints require UsbRequest, including the optional LED command.
             val byteBuf = ByteBuffer.allocateDirect(inputEndpoint.maxPacketSize)
                 .order(ByteOrder.LITTLE_ENDIAN)
@@ -122,8 +173,6 @@ class XInputReader(
                 flip()
             }
             var rawPackets = 0L
-            var statePackets = 0L
-            var lastStatusAt = SystemClock.elapsedRealtime()
             try {
                 // Some third-party XInput receivers wait for the host's capability query.
                 // Apply this startup quirk only to the tested Storm receiver.
@@ -135,45 +184,43 @@ class XInputReader(
                     )
                     Log.i("XInputReader", "XInput capability query returned $result bytes")
                 }
-                if (outputRequest != null && !outputRequest.queue(ledBuffer)) {
-                    Log.w("XInputReader", "LED request could not be queued")
+                if (outputRequest != null) {
+                    if (!outputRequest.queue(ledBuffer)) {
+                        Log.w("XInputReader", "LED request could not be queued")
+                        active.closeOutputIfOpen()
+                    }
                 }
                 check(inputRequest.queue(byteBuf)) { "USB input request could not be queued" }
                 while (active.running) {
-                    val completed = try {
-                        conn.requestWait(1000L)
-                    } catch (_: TimeoutException) {
-                        // The existing request stays queued; do not queue it again on timeout.
-                        if (SystemClock.elapsedRealtime() - lastStatusAt >= 5000L) {
-                            Log.i("XInputReader", "Waiting for input: raw=$rawPackets, states=$statePackets")
-                            lastStatusAt = SystemClock.elapsedRealtime()
-                        }
-                        continue
-                    }
+                    // Block without a polling timeout so an idle controller triggers zero wakeups.
+                    val completed = conn.requestWait()
                     if (!active.running) break
                     check(completed != null) { "USB request failed or device disconnected" }
                     if (completed === outputRequest) {
                         Log.i("XInputReader", "LED request completed: ${ledBuffer.position()} bytes")
+                        active.closeOutputIfOpen()
                         continue
                     }
                     if (completed !== inputRequest) continue
                     val bytesRead = byteBuf.position()
-                    val buffer = ByteArray(bytesRead)
-                    byteBuf.flip()
-                    byteBuf.get(buffer)
                     rawPackets++
                     if (rawPackets <= 5L) {
-                        Log.d("XInputReader", "IN $bytesRead bytes: " +
-                            buffer.joinToString(" ") { "%02x".format(it.toInt() and 0xff) })
+                        val hex = buildString(bytesRead * 3) {
+                            for (i in 0 until bytesRead) {
+                                if (i > 0) append(' ')
+                                append("%02x".format(byteBuf.get(i).toInt() and 0xff))
+                            }
+                        }
+                        Log.d("XInputReader", "IN $bytesRead bytes: $hex")
                     }
                     // Standard XInput state reports start with 0x00, 0x14.
-                    if (bytesRead >= 14 && buffer[0] == 0x00.toByte() && buffer[1] == 0x14.toByte()) {
-                        val btnLow = buffer[2].toInt() and 0xFF
-                        val btnHigh = buffer[3].toInt() and 0xFF
+                    if (bytesRead >= 14 && byteBuf.get(0) == 0x00.toByte() && byteBuf.get(1) == 0x14.toByte()) {
+                        val btnLow = byteBuf.get(2).toInt() and 0xFF
+                        val btnHigh = byteBuf.get(3).toInt() and 0xFF
                         val buttons = btnLow or (btnHigh shl 8)
 
-                        val lt = (buffer[4].toInt() and 0xFF) / 255f
-                        val rt = (buffer[5].toInt() and 0xFF) / 255f
+                        val lt = (byteBuf.get(4).toInt() and 0xFF) / 255f
+                        val rt = (byteBuf.get(5).toInt() and 0xFF) / 255f
 
                         val lx = normalizeAxis(byteBuf.getShort(6))
                         // Android uses negative Y values for up.
@@ -182,7 +229,6 @@ class XInputReader(
                         val ry = -normalizeAxis(byteBuf.getShort(12))
 
                         onStateUpdate(GamepadState(buttons, lt, rt, lx, ly, rx, ry))
-                        statePackets++
                     }
                     byteBuf.clear()
                     if (active.running) {
@@ -192,9 +238,7 @@ class XInputReader(
             } catch (e: Exception) {
                 if (active.running) Log.e("XInputReader", "USB reader stopped", e)
             } finally {
-                active.close()
-                inputRequest.close()
-                outputRequest?.close()
+                active.closeResources()
                 onStateUpdate(GamepadState(0, 0f, 0f, 0f, 0f, 0f, 0f))
             }
         }
@@ -206,7 +250,17 @@ class XInputReader(
     }
 
     fun stop() {
-        session?.close()
+        val active = session ?: return
         session = null
+        active.requestStop()
+        val poller = active.pollerThread
+        if (poller != null && poller !== Thread.currentThread()) {
+            try {
+                poller.join(500L)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
+        active.closeResources()
     }
 }

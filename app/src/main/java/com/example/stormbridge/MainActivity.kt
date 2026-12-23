@@ -6,6 +6,9 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Bundle
 import android.os.IBinder
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.widget.Button
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -55,6 +58,7 @@ class MainActivity : AppCompatActivity() {
     }
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            if (!bound) return
             val remote = IBridgeController.Stub.asInterface(binder)
             bridge = remote
             try {
@@ -95,6 +99,27 @@ class MainActivity : AppCompatActivity() {
             bound = false
         }
         super.onStop()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (isGamepadOrJoystickSource(event.source, event.device)) {
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (isGamepadOrJoystickSource(event.source, event.device)) {
+            return true
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    private fun isGamepadOrJoystickSource(source: Int, device: InputDevice?): Boolean {
+        return (source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+            (source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
+            (source and InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD ||
+            device?.name == VirtualGamepadReport.DEVICE_NAME
     }
 
     override fun onNewIntent(intent: Intent) {

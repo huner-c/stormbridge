@@ -24,12 +24,28 @@ class GamepadUserService @Keep constructor(context: Context) : IGamepadService.S
     @Volatile
     private var watchedToken: IBinder? = null
     private var watchedRecipient: IBinder.DeathRecipient? = null
-    private var lastUsbReport: ByteArray? = null
+    private val usbReportBuf = ByteArray(VirtualGamepadReport.REPORT_SIZE)
+    private val lastUsbReport = ByteArray(VirtualGamepadReport.REPORT_SIZE)
+    private var hasLastUsbReport = false
+    private val reportJson = StringBuilder(112)
+    private val reportChars = CharArray(128)
     private val usb = PrivilegedUsbReader(context) { state ->
-        val report = VirtualGamepadReport.encode(state)
-        if (lastUsbReport?.contentEquals(report) != true) {
-            sendReport(report)
-            lastUsbReport = report
+        sendUsbState(state)
+    }
+
+    @Synchronized
+    private fun sendUsbState(state: GamepadState) {
+        VirtualGamepadReport.encodeInto(state, usbReportBuf)
+        if (hasLastUsbReport && lastUsbReport.contentEquals(usbReportBuf)) return
+        if (writer == null) return
+        try {
+            writeReport(usbReportBuf)
+            usbReportBuf.copyInto(lastUsbReport)
+            hasLastUsbReport = true
+        } catch (e: Exception) {
+            Log.e("StormVirtualGamepad", "Cannot write gamepad report", e)
+            stopHid()
+            exitProcess(1)
         }
     }
 
@@ -96,6 +112,7 @@ class GamepadUserService @Keep constructor(context: Context) : IGamepadService.S
                 "Android could not register the virtual gamepad."
             }
             writeReport(VirtualGamepadReport.neutral())
+            hasLastUsbReport = false
             Log.i("StormVirtualGamepad", "Gamepad ready: id=${device.id}, sources=${device.sources}")
             ""
         } catch (e: Exception) {
@@ -186,11 +203,12 @@ class GamepadUserService @Keep constructor(context: Context) : IGamepadService.S
     }
 
     private fun writeReport(report: ByteArray) {
-        writeCommand(JSONObject().apply {
-            put("id", 1)
-            put("command", "report")
-            put("report", JSONArray(report.map { it.toInt() and 0xff }))
-        })
+        val out = checkNotNull(writer)
+        VirtualGamepadReport.formatReportJson(report, reportJson)
+        val len = reportJson.length
+        reportJson.getChars(0, len, reportChars, 0)
+        out.write(reportChars, 0, len)
+        out.flush()
     }
 
     private fun writeCommand(command: JSONObject) {

@@ -167,10 +167,15 @@ class BridgeService : Service() {
                     try { inputInjector.stopUsb() } catch (_: Exception) {}
                     stopReader()
                     usbStatus = "USB controller removed (waiting for an XInput device)."
-                    publish()
                     if (XInputDeviceFilter.findTargetDevice(usbManager.deviceList.values) == null) {
+                        inputInjector.shutdownDaemon()
+                        isShizukuReady = false
+                        shizukuStatus = "Shizuku standby (USB removed)."
+                        publish()
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
+                    } else {
+                        publish()
                     }
                 }
             }
@@ -271,7 +276,8 @@ class BridgeService : Service() {
             usbManager.requestPermission(device, PendingIntent.getBroadcast(this, 0,
                 Intent(ACTION_USB_PERMISSION).setPackage(packageName), flags))
         } else if (!isShizukuReady) {
-            usbStatus = "Waiting for the Shizuku USB reader..."
+            usbStatus = "Starting Shizuku virtual gamepad..."
+            connectShizuku()
         } else {
             try {
                 val usbId = XInputDeviceFilter.formatUsbId(device.vendorId, device.productId)
@@ -293,6 +299,9 @@ class BridgeService : Service() {
     fun stopReadingByUser() {
         stoppedByUser = true
         try { inputInjector.stopUsb() } catch (_: Exception) {}
+        inputInjector.shutdownDaemon()
+        isShizukuReady = false
+        shizukuStatus = "Shizuku standby (virtual gamepad stopped)."
         stopReader()
         usbStatus = "USB reading stopped by user."
         publish()

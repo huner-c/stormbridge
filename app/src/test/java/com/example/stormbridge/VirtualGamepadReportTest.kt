@@ -55,4 +55,27 @@ class VirtualGamepadReportTest {
         assertArrayEquals(VirtualGamepadReport.encode(state(lt = 0f, rt = 1f, lx = -1f, ly = 1f)),
             VirtualGamepadReport.encode(state(lt = -1f, rt = 2f, lx = -2f, ly = 2f)))
     }
+
+    @Test fun encodeIntoMatchesEncodeWhenReusingDirtyBuffer() {
+        val sample = state(buttons = 0x1301, lt = 1f, rt = 0.25f, lx = -1f, ly = 1f, rx = 0.5f, ry = -0.5f)
+        val reusable = ByteArray(VirtualGamepadReport.REPORT_SIZE) { 0x7F.toByte() }
+        VirtualGamepadReport.encodeInto(sample, reusable)
+        assertArrayEquals(VirtualGamepadReport.encode(sample), reusable)
+    }
+
+    @Test fun formatReportJsonWritesUnsignedBytesAndClearsBuffer() {
+        val builder = StringBuilder("stale prefix ")
+        VirtualGamepadReport.formatReportJson(VirtualGamepadReport.neutral(), builder)
+        assertEquals("{\"id\":1,\"command\":\"report\",\"report\":[1,0,0,8,0,0,0,0,0,0,0,0,0,0]}\n",
+            builder.toString())
+
+        val high = VirtualGamepadReport.encode(
+            state(lt = 1f, rt = 0.25f, lx = -1f, ly = 1f, rx = 0.5f, ry = -0.5f)
+        )
+        VirtualGamepadReport.formatReportJson(high, builder)
+        assertEquals(
+            "{\"id\":1,\"command\":\"report\",\"report\":[1,0,1,8,0,128,255,127,0,64,0,192,255,64]}\n",
+            builder.toString()
+        )
+    }
 }
