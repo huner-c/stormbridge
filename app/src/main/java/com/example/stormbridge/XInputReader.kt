@@ -120,11 +120,16 @@ class XInputReader(
             val ep = intf.getEndpoint(i)
             if (ep.type != UsbConstants.USB_ENDPOINT_XFER_INT &&
                 ep.type != UsbConstants.USB_ENDPOINT_XFER_BULK) continue
-            if (ep.direction == UsbConstants.USB_DIR_IN) epIn = ep
-            else if (ep.direction == UsbConstants.USB_DIR_OUT) epOut = ep
+            if (ep.direction == UsbConstants.USB_DIR_IN) {
+                if (ep.maxPacketSize >= XInputDeviceFilter.MIN_XINPUT_PACKET_SIZE) epIn = ep
+            } else if (ep.direction == UsbConstants.USB_DIR_OUT) {
+                epOut = ep
+            }
         }
 
         val inputEndpoint = epIn ?: return false
+        val inputBufferSize = XInputDeviceFilter.resolvePacketBufferSize(inputEndpoint.maxPacketSize)
+            ?: return false
         val conn = usbManager.openDevice(device) ?: return false
 
         if (!conn.claimInterface(intf, true)) {
@@ -166,7 +171,7 @@ class XInputReader(
 
         active.pollerThread = thread(start = true, name = "XInputPoller") {
             // Interrupt endpoints require UsbRequest, including the optional LED command.
-            val byteBuf = ByteBuffer.allocateDirect(inputEndpoint.maxPacketSize)
+            val byteBuf = ByteBuffer.allocateDirect(inputBufferSize)
                 .order(ByteOrder.LITTLE_ENDIAN)
             val ledBuffer = ByteBuffer.allocateDirect(3).apply {
                 put(byteArrayOf(0x01, 0x03, 0x02))
@@ -202,7 +207,7 @@ class XInputReader(
                         continue
                     }
                     if (completed !== inputRequest) continue
-                    val bytesRead = byteBuf.position()
+                    val bytesRead = byteBuf.position().coerceIn(0, inputBufferSize)
                     rawPackets++
                     if (rawPackets <= 5L) {
                         val hex = buildString(bytesRead * 3) {

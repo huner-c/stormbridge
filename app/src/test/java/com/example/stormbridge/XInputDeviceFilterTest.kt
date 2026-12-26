@@ -55,4 +55,17 @@ class XInputDeviceFilterTest {
         assertEquals("0xE2B7:0x122C", XInputDeviceFilter.formatUsbId(0xE2B7, 0x122C))
         assertEquals("0x045E:0x028E", XInputDeviceFilter.formatUsbId(0x045E, 0x028E))
     }
+
+    @Test
+    fun resolvesAndClampsXInputPacketBufferSizes() {
+        assertNull(XInputDeviceFilter.resolvePacketBufferSize(-1))
+        assertNull(XInputDeviceFilter.resolvePacketBufferSize(0))
+        assertNull(XInputDeviceFilter.resolvePacketBufferSize(13))
+        assertEquals(14, XInputDeviceFilter.resolvePacketBufferSize(14))
+        assertEquals(32, XInputDeviceFilter.resolvePacketBufferSize(32))
+        assertEquals(64, XInputDeviceFilter.resolvePacketBufferSize(64))
+        assertEquals(512, XInputDeviceFilter.resolvePacketBufferSize(512))
+        assertEquals(512, XInputDeviceFilter.resolvePacketBufferSize(1024))
+        assertEquals(512, XInputDeviceFilter.resolvePacketBufferSize(65535))
+    }
 }

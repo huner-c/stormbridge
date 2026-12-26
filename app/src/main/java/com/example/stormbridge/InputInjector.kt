@@ -15,17 +15,15 @@ class InputInjector {
     private val args = Shizuku.UserServiceArgs(
         ComponentName("com.example.stormbridge", GamepadUserService::class.java.name)
     ).tag("stormbridge_virtual_gamepad").processNameSuffix("virtual_gamepad")
-        .daemon(true).version(7)
+        .daemon(true).version(8)
 
     private val bridgeToken = Binder()
     private val bindGeneration = AtomicInteger(0)
-    @Volatile private var bridgeComponentName: String? = null
     @Volatile private var service: IGamepadService? = null
     @Volatile private var ready = false
     @Volatile private var binding = false
     @Volatile private var closed = false
     @Volatile private var statusListener: ((Boolean, String) -> Unit)? = null
-    @Volatile private var lastReport: ByteArray? = null
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
@@ -38,12 +36,9 @@ class InputInjector {
                 try {
                     val error = remote.start()
                     if (closed || gen != bindGeneration.get() || service !== remote) return@thread
-                    lastReport = null
                     ready = error.isNullOrEmpty()
                     if (ready) {
-                        bridgeComponentName?.let { component ->
-                            remote.watchBridge(bridgeToken, component)
-                        }
+                        remote.watchBridge(bridgeToken)
                     }
                     statusListener?.invoke(ready, if (ready) {
                         "Shizuku connected; virtual gamepad ready."
@@ -63,19 +58,17 @@ class InputInjector {
             ready = false
             binding = false
             service = null
-            lastReport = null
             statusListener?.invoke(false, "Virtual gamepad disconnected. Use Connect Shizuku to retry.")
         }
     }
 
-    fun initShizuku(bridgeComponent: String, onStatus: (Boolean, String) -> Unit) {
+    fun initShizuku(onStatus: (Boolean, String) -> Unit) {
         if (closed) return
-        bridgeComponentName = bridgeComponent
         statusListener = onStatus
         val existing = service
         if (ready && existing?.asBinder()?.pingBinder() == true) {
             try {
-                existing.watchBridge(bridgeToken, bridgeComponent)
+                existing.watchBridge(bridgeToken)
             } catch (_: Exception) {
             }
             onStatus(true, "Shizuku connected; virtual gamepad ready.")
@@ -92,26 +85,6 @@ class InputInjector {
         }
     }
 
-    @Synchronized
-    fun dispatch(state: GamepadState) {
-        if (!ready) return
-        val remote = service ?: return
-        val report = VirtualGamepadReport.encode(state)
-        if (lastReport?.contentEquals(report) == true) return
-        try {
-            remote.sendReport(report)
-            lastReport = report
-        } catch (e: Exception) {
-            ready = false
-            Log.e("InputInjector", "Gamepad service disconnected", e)
-            statusListener?.invoke(false, "Virtual gamepad disconnected: ${e.message}")
-        }
-    }
-
-    fun releaseAll() {
-        dispatch(GamepadState(0, 0f, 0f, 0f, 0f, 0f, 0f))
-    }
-
     fun startUsb(): String = service?.startUsb() ?: "Shizuku gamepad service is not connected."
 
     fun stopUsb() {
@@ -124,7 +97,6 @@ class InputInjector {
         bindGeneration.incrementAndGet()
         ready = false
         binding = false
-        lastReport = null
         val remote = service
         service = null
         try {

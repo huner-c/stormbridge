@@ -2,11 +2,10 @@ package com.example.stormbridge;
 
 interface IGamepadService {
     String start() = 0;
-    oneway void sendReport(in byte[] report) = 1;
-    void watchBridge(IBinder bridgeToken, String componentName) = 2;
-    void unwatchBridge(IBinder bridgeToken) = 3;
-    String startUsb() = 4;
-    void stopUsb() = 5;
-    String usbSnapshot() = 6;
+    void watchBridge(IBinder bridgeToken) = 1;
+    void unwatchBridge(IBinder bridgeToken) = 2;
+    String startUsb() = 3;
+    void stopUsb() = 4;
+    String usbSnapshot() = 5;
     void destroy() = 16777114;
 }

@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -243,8 +242,7 @@ class BridgeService : Service() {
                     Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST_CODE)
                 }
                 else -> {
-                    val componentName = ComponentName(this, BridgeService::class.java).flattenToString()
-                    inputInjector.initShizuku(componentName) { ready, message ->
+                    inputInjector.initShizuku { ready, message ->
                         handler.post {
                             if (!closed) {
                                 isShizukuReady = ready

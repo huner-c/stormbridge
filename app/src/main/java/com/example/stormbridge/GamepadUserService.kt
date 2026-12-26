@@ -29,8 +29,42 @@ class GamepadUserService @Keep constructor(context: Context) : IGamepadService.S
     private var hasLastUsbReport = false
     private val reportJson = StringBuilder(112)
     private val reportChars = CharArray(128)
+    private val packageManager = context.packageManager
+    @Volatile
+    private var verifiedOwnerUid = CallerUidPolicy.sanitizeInitialOwnerUid(context.applicationInfo.uid)
+
     private val usb = PrivilegedUsbReader(context) { state ->
         sendUsbState(state)
+    }
+
+    private fun isOwnerCaller(callingUid: Int): Boolean {
+        val currentOwner = verifiedOwnerUid
+        val authorized = CallerUidPolicy.isAuthorizedAppCaller(callingUid, currentOwner) { uid ->
+            packageManager?.getPackagesForUid(uid)
+        }
+        if (authorized && callingUid != currentOwner) {
+            verifiedOwnerUid = callingUid
+        }
+        return authorized
+    }
+
+    private fun enforceOwnerCaller() {
+        val callingUid = Binder.getCallingUid()
+        if (!isOwnerCaller(callingUid)) {
+            throw SecurityException("Unauthorized caller UID $callingUid")
+        }
+    }
+
+    private fun enforceDestroyCaller() {
+        val callingUid = Binder.getCallingUid()
+        if (!CallerUidPolicy.isAuthorizedDestroyCaller(
+                callingUid = callingUid,
+                serviceUid = android.os.Process.myUid(),
+                isOwnerApp = isOwnerCaller(callingUid)
+            )
+        ) {
+            throw SecurityException("Unauthorized destroy caller UID $callingUid")
+        }
     }
 
     @Synchronized
@@ -50,6 +84,7 @@ class GamepadUserService @Keep constructor(context: Context) : IGamepadService.S
     }
 
     override fun startUsb(): String {
+        enforceOwnerCaller()
         val identity = Binder.clearCallingIdentity()
         return try {
             val error = usb.start()
@@ -63,12 +98,19 @@ class GamepadUserService @Keep constructor(context: Context) : IGamepadService.S
         }
     }
 
-    override fun stopUsb() = usb.stop()
+    override fun stopUsb() {
+        enforceOwnerCaller()
+        usb.stop()
+    }
 
-    override fun usbSnapshot(): String = usb.snapshot()
+    override fun usbSnapshot(): String {
+        enforceOwnerCaller()
+        return usb.snapshot()
+    }
 
     @Synchronized
     override fun start(): String {
+        enforceOwnerCaller()
         if (hidProcess?.isAlive == true && findDevice() != null) return ""
         stopHid()
         return try {
@@ -122,24 +164,10 @@ class GamepadUserService @Keep constructor(context: Context) : IGamepadService.S
         }
     }
 
-    @Synchronized
-    override fun sendReport(report: ByteArray) {
-        if (report.size != VirtualGamepadReport.REPORT_SIZE || writer == null) return
-        try {
-            writeReport(report)
-        } catch (e: Exception) {
-            Log.e("StormVirtualGamepad", "Cannot write gamepad report", e)
-            stopHid()
-            exitProcess(1)
-        }
-    }
-
-    override fun watchBridge(bridgeToken: IBinder?, componentName: String?) {
-        if (bridgeToken == null || componentName.isNullOrBlank() ||
-            !componentName.startsWith("com.example.stormbridge/")) {
-            return
-        }
-        val recipient = IBinder.DeathRecipient { onWatchedBridgeDied(bridgeToken, componentName) }
+    override fun watchBridge(bridgeToken: IBinder?) {
+        enforceOwnerCaller()
+        if (bridgeToken == null) return
+        val recipient = IBinder.DeathRecipient { onWatchedBridgeDied(bridgeToken) }
         synchronized(bridgeWatchLock) {
             clearWatchedLocked()
             watchedToken = bridgeToken
@@ -147,13 +175,14 @@ class GamepadUserService @Keep constructor(context: Context) : IGamepadService.S
         }
         try {
             bridgeToken.linkToDeath(recipient, 0)
-            Log.i("StormVirtualGamepad", "Watching bridge process for $componentName")
+            Log.i("StormVirtualGamepad", "Watching bridge process")
         } catch (_: RemoteException) {
-            onWatchedBridgeDied(bridgeToken, componentName)
+            onWatchedBridgeDied(bridgeToken)
         }
     }
 
     override fun unwatchBridge(bridgeToken: IBinder?) {
+        enforceOwnerCaller()
         if (bridgeToken == null) return
         synchronized(bridgeWatchLock) {
             if (watchedToken === bridgeToken) {
@@ -163,7 +192,7 @@ class GamepadUserService @Keep constructor(context: Context) : IGamepadService.S
         }
     }
 
-    private fun onWatchedBridgeDied(deadToken: IBinder, componentName: String) {
+    private fun onWatchedBridgeDied(deadToken: IBinder) {
         synchronized(bridgeWatchLock) {
             if (watchedToken !== deadToken) return
             watchedToken = null
@@ -176,7 +205,7 @@ class GamepadUserService @Keep constructor(context: Context) : IGamepadService.S
 
         // Never leave buttons or sticks pressed after an unexpected LMK kill.
         resetToNeutralSafely()
-        Log.i("StormVirtualGamepad", "Monitor service died while idle ($componentName); not restarting it")
+        Log.i("StormVirtualGamepad", "Monitor service died while idle; not restarting it")
     }
 
     @Synchronized
@@ -241,6 +270,7 @@ class GamepadUserService @Keep constructor(context: Context) : IGamepadService.S
     }
 
     override fun destroy() {
+        enforceDestroyCaller()
         synchronized(bridgeWatchLock) {
             clearWatchedLocked()
         }

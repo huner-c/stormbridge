@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.hardware.usb.UsbManager
 import android.os.Bundle
 import android.os.IBinder
 import android.view.InputDevice
@@ -125,6 +126,7 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.action != UsbManager.ACTION_USB_DEVICE_ATTACHED) return
         val remote = bridge
         if (remote == null) {
             pendingUsbConnect = true

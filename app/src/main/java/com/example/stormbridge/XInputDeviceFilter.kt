@@ -20,6 +20,13 @@ object XInputDeviceFilter {
     const val XINPUT_GAMEPAD_PROTOCOL = 0x01
     const val STORM_VENDOR_ID = 0xE2B7
     const val STORM_PRODUCT_ID = 0x122C
+    const val MIN_XINPUT_PACKET_SIZE = 14
+    const val MAX_XINPUT_BUFFER_SIZE = 512
+
+    fun resolvePacketBufferSize(maxPacketSize: Int): Int? {
+        if (maxPacketSize < MIN_XINPUT_PACKET_SIZE) return null
+        return maxPacketSize.coerceAtMost(MAX_XINPUT_BUFFER_SIZE)
+    }
 
     fun selectXInputInterfaceId(interfaces: List<UsbInterfaceDescriptor>): Int? {
         val candidates = interfaces.filter {
@@ -45,6 +52,7 @@ object XInputDeviceFilter {
             val hasInputEndpoint = (0 until intf.endpointCount).any { epIndex ->
                 val ep = intf.getEndpoint(epIndex)
                 ep.direction == UsbConstants.USB_DIR_IN &&
+                    ep.maxPacketSize >= MIN_XINPUT_PACKET_SIZE &&
                     (ep.type == UsbConstants.USB_ENDPOINT_XFER_INT ||
                         ep.type == UsbConstants.USB_ENDPOINT_XFER_BULK)
             }

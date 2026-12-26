@@ -34,12 +34,11 @@
                 android:resource="@xml/device_filter" />
         </activity>
 
-        <!-- Isolate the USB/Shizuku bridge from Activity UI bloat and allow Shizuku shell resuscitation after LMK kills. -->
+        <!-- Isolate the USB/Shizuku monitor service from Activity UI bloat; internal to this app. -->
         <service
             android:name=".BridgeService"
-            android:exported="true"
+            android:exported="false"
             android:foregroundServiceType="connectedDevice"
-            android:permission="android.permission.FORCE_STOP_PACKAGES"
             android:process=":bridge" />
 
         <provider
