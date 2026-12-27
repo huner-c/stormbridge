@@ -173,7 +173,7 @@ Tested build environment: JDK 27, Gradle 9.9.1, Android Gradle Plugin 9.5.0, And
 
 On Windows, use `gradlew.bat`. The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
-Fourteen unit tests cover HID report layout, button mapping, all D-pad directions, stick/trigger ranges, trigger thresholds, clamping, reusable zero-allocation report/JSON formatting, and generic XInput interface/device matching. Device-level checks verified Android gamepad registration and native stick events. GitHub Actions runs the build, tests, and lint and uploads a debug APK artifact.
+Unit tests cover HID reports, button and axis mapping, XInput device selection, USB buffer limits, and caller UID checks. GitHub Actions builds both variants and uploads only test and lint reports. For installation, download the signed APK from [Releases](https://github.com/huner-c/stormbridge/releases).
 
 On Windows, `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Test-Launcher.ps1` runs mocked launcher checks for device selection, authorization failures, ambiguity, and read-only behavior without contacting a phone.
 
